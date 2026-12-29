@@ -16,7 +16,12 @@ jobs:
           git checkout --detach FETCH_HEAD
           cargo build --release --locked --bin nc
           echo "$PWD/target/release" >> "$GITHUB_PATH"
-      - name: Build services and verify HTTP round trip
+      - name: Build six services and verify greeting delivery
         run: nc run --release demo.nc
       - name: Repeat using the cached binaries
-        run: nc run --release demo.nc
+        run: |
+          nc run --release demo.nc
+          if compgen -G 'bin/run-*' > /dev/null; then
+            echo 'Demo left a temporary run directory behind'
+            exit 1
+          fi
