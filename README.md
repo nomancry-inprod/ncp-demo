@@ -8,7 +8,7 @@
 
 # ncp-demo
 
-Write a greeting to [ncp-db](https://github.com/nomancry-inprod/ncp-db) and read it back after checking each route with [ncp-gateway](https://github.com/nomancry-inprod/ncp-gateway). Both services run as native processes compiled from NC source. [demo.nc](demo.nc) builds the two services, launches them on loopback, sends HTTP requests over NC sockets and checks the JSON responses.
+Follow one greeting through six local services. [demo.nc](demo.nc) writes `Sawasdee_nc` to the database, saves the result as an object, publishes its path and verifies the delivery metric. NC builds the binaries, manages the processes and checks each HTTP response.
 
 ## Quickstart
 
@@ -20,13 +20,18 @@ cd ncp-demo
 nc run --release demo.nc
 ```
 
-The first run fetches pinned revisions of both services from GitHub and compiles them with `nc build --release`. Repeat the same command to reuse the binaries in `bin/`. The demo requires no Python packages or interpreter.
+The first run fetches six pinned source revisions from GitHub and compiles them with `nc build --release`. Run the same command again to reuse the executables in `bin/`. No Python installation or external server is required.
 
 Expected checks:
 
 ```text
+PASS  All six services ready
 PASS  Gateway denied anonymous access (401)
+PASS  Vault issued and revoked a lease
 PASS  PUT + GET /kv/greeting = Sawasdee_nc
+PASS  Broker delivered /buckets/demo/greeting
+PASS  Storage returned Sawasdee_nc
+PASS  Metrics demo_delivered = 1
 ```
 
 ## Request flow
@@ -34,27 +39,43 @@ PASS  PUT + GET /kv/greeting = Sawasdee_nc
 ```mermaid
 sequenceDiagram
     participant D as demo.nc
-    participant G as ncp-gateway (Aegis)
-    participant B as ncp-db (Strata)
-    D->>G: POST /admin/cmd to register /kv/
-    D->>G: Anonymous GET /kv/greeting
+    participant V as ncp-vault
+    participant G as ncp-gateway
+    participant B as ncp-db
+    participant S as ncp-storage
+    participant Q as ncp-broker
+    participant M as ncp-metrics
+    D->>V: Store temporary DB token and open lease
+    V-->>D: Token and lease ID
+    D->>G: Register /kv/ then try anonymous GET
     G-->>D: 401 Unauthorized
-    loop PUT then GET
-        D->>G: Check method and path with gateway token
-        G-->>D: Approved upstream and lease ID
-        D->>B: Send request with DB token
-        B-->>D: Write receipt or stored value
+    loop PUT then GET /kv/greeting
+        D->>G: Check method and route
+        G-->>D: Approved upstream
+        D->>B: Send request with leased token
+        B-->>D: Receipt or greeting
     end
+    D->>V: Revoke lease
+    D->>S: PUT greeting at /buckets/demo/greeting
+    D->>Q: PUBLISH object path to greetings
+    D->>Q: SUBSCRIBE as group demo
+    Q-->>D: Event with object path
+    D->>S: GET verified event path
+    S-->>D: Sawasdee_nc
+    D->>M: SET then GET demo_delivered
+    M-->>D: 1
 ```
 
-Aegis v0.2.0 returns a routing decision. The client checks that the destination matches the local Strata instance before sending the request. Strata authenticates separately. This demo exercises a cooperative client on loopback. It does not enforce a network boundary around the database.
+The runner checks the gateway's routing decision before calling the DB directly. The DB checks its own bearer token. Revoking the Vault lease closes the lease in Vault. The demo discards the temporary DB token when the run ends.
+
+The runner also acts as the broker subscriber. It checks the event path before reading the object and records a delivery only after the bytes match the DB value.
 
 ## How the runner works
 
-- **Build** uses Git and the installed NC compiler. The two commit IDs live in [demo.nc](demo.nc). Install a different compiler or change a service revision? Move the cached executables out of `bin/` before running again.
-- **Startup** picks loopback ports, generates separate temporary tokens and polls both health endpoints. NC uses `proc_run` and `proc_status` with PowerShell on Windows or the system shell on Linux to manage background processes.
-- **HTTP checks** require an anonymous 401, an approved destination for each request, the expected key and a matching value. Each short request goes out in one write because these servers read one receive per connection.
-- **Shutdown** stops both services and removes the run's temporary files after a pass or a failed check. A failure returns a nonzero exit code. If you interrupt the runner, check for remaining service processes before removing their run directory.
+- **Build** uses Git and the installed compiler. [demo.nc](demo.nc) pins six service commits. Move the affected executable out of `bin/` to rebuild it after changing a revision or compiler.
+- **Startup** binds services to temporary loopback ports with separate tokens and checks each engine's identity at `/health`. NC uses the platform shell on Linux and Windows PowerShell on Windows to manage background processes.
+- **HTTP** uses NC sockets for short local requests. Each request is sent in one write because these daemons read one receive per connection.
+- **Shutdown** stops all started services and clears the temporary run directory after a pass or a failed check. Failures return a nonzero exit code. After a manual interruption, check for remaining service processes before removing their run directory.
 
 ## Troubleshooting
 
