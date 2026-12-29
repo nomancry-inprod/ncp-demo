@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/y2k-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/y2k-light.png">
+    <img src="assets/brand/y2k-light.png" width="280" alt="ncp-demo logo">
+  </picture>
+</p>
+
 # ncp-demo
 
 Write a greeting to [ncp-db](https://github.com/nomancry-inprod/ncp-db) and read it back after checking each route with [ncp-gateway](https://github.com/nomancry-inprod/ncp-gateway). Both services run as native processes compiled from NC source. Python drives the HTTP requests using only its standard library.
