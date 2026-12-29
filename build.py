@@ -21,7 +21,7 @@ def checkout(root, name, revision):
 
 
 def main():
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(dir=ROOT) as folder:
         root = Path(folder)
         compiler = checkout(root, "nomancry", "6bd331eeb2215bda79fbd50a2a99e877af917967")
         target = root / "target"
