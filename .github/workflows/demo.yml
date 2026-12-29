@@ -8,5 +8,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 build.py
-      - run: python3 demo.py
+      - name: Bootstrap NC 3.6.0 from pinned source
+        run: |
+          git init -q "$RUNNER_TEMP/compiler"
+          cd "$RUNNER_TEMP/compiler"
+          git fetch --depth=1 https://github.com/nomancry-inprod/nomancry.git 6bd331eeb2215bda79fbd50a2a99e877af917967
+          git checkout --detach FETCH_HEAD
+          cargo build --release --locked --bin nc
+          echo "$PWD/target/release" >> "$GITHUB_PATH"
+      - name: Build services and verify HTTP round trip
+        run: nc run --release demo.nc
+      - name: Repeat using the cached binaries
+        run: nc run --release demo.nc
