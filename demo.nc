@@ -59,7 +59,7 @@ struct Service {
     name: str,
     port: i64,
     token: str,
-    pid: i64,
+    child: i64,
 }
 
 fn call(s: Service, method: str, path: str, body: str) -> str uses [Net.Listen] {
@@ -158,9 +158,10 @@ fn demo(db: Service, gw: Service, vault: Service, storage: Service, broker: Serv
     return round_trip(storage, broker, metrics, value)
 }
 
-fn run_step(cmd: str) -> bool uses [Proc, IO] {
-    if proc_status(cmd).unwrap_or(-1) != 0 {
-        print(str_concat("Command failed: ", cmd))
+fn run_step(exe: str, args: vec[str], cwd: str) -> bool uses [Proc, IO] {
+    let status = proc_exec(exe, args, cwd)
+    if status != 0 {
+        print(str_join(["Command failed (", i64_to_str(status), "): ", exe, " ", str_join(args, " "), " in ", cwd], ""))
         return false
     }
     return true
@@ -170,16 +171,13 @@ fn build_service(repo: str, revision: str, output: str) -> bool uses [Proc, IO, 
     if fs_exists(output) { return true }
     print(str_concat("Building ", repo))
     let src = str_concat("bin/", revision)
-    let git = str_join(["git -C ", src, " "], "")
-    if !run_step(str_concat("git init --quiet ", src)) { return false }
-    if !run_step(str_join([git, "fetch --quiet --depth=1 https://github.com/nomancry-inprod/",
-            repo, ".git ", revision], "")) { return false }
-    if !run_step(str_concat(git, str_concat("checkout --quiet --detach ", revision))) { return false }
-    let pending = str_join([src, "/", if str_ends_with(output, ".exe") { "service.exe" } else { "service" }], "")
-    if !run_step(str_join(["cd ", src, " && nc build --release src/main.nc -o ../../", pending], "")) {
-        return false
-    }
-    return !fs_rename(pending, output).is_err()
+    let url = str_join(["https://github.com/nomancry-inprod/", repo, ".git"], "")
+    if !run_step("git", ["init", "--quiet", src], ".") { return false }
+    if !run_step("git", ["fetch", "--quiet", "--depth=1", url, revision], src) { return false }
+    if !run_step("git", ["checkout", "--quiet", "--detach", revision], src) { return false }
+    let file = if str_ends_with(output, ".exe") { "service.exe" } else { "service" }
+    if !run_step("nc", ["build", "--release", "src/main.nc", "-o", file], src) { return false }
+    return !fs_rename(str_join([src, "/", file], ""), output).is_err()
 }
 
 fn build(win: bool) -> bool uses [Proc, IO, FS.Read, FS.Write] {
@@ -206,58 +204,35 @@ fn nonce() -> str uses [Crypto.Rng] {
                      i64_to_str(u64_to_i64(csprng_u64()))], "")
 }
 
-// Only constant executable names, generated decimal ports and nonce strings
-// enter these commands. No HTTP response is ever used as a command.
+// Keep the runtime's child token, never a PID parsed from another process.
 fn start(win: bool, name: str, folder: str, port: i64, key: str) -> i64 uses [Proc, Crypto.Rng] {
+    let exe = str_join(["./bin/", name, if win { ".exe" } else { "" }], "")
     let data = str_join([folder, "/", name], "")
-    let extra = if str_eq(name, "veil") || str_eq(name, "stash") { str_concat(" --master-pass ", nonce()) } else { "" }
-    let args = str_join(["serve --dir ", data, " --port ", i64_to_str(port), " --auth-token ", key, extra], "")
-    let mut command = str_join(["./bin/", name, " ", args, " >", data, ".log 2>&1 </dev/null & echo $!"], "")
-    if win {
-        command = str_join(["powershell.exe -NoProfile -NonInteractive -Command \"(Start-Process -WindowStyle Hidden -PassThru -FilePath ./bin/",
-            name, ".exe -ArgumentList '", args, "').Id\""], "")
+    let mut args: vec[str] = ["serve", "--dir", data, "--port", i64_to_str(port), "--auth-token", key]
+    if str_eq(name, "veil") || str_eq(name, "stash") {
+        args.push("--master-pass")
+        args.push(nonce())
     }
-    let pid = str_trim(proc_run(command).unwrap_or(""))
-    return json_parse_i64(pid).unwrap_or(-1)
+    return proc_spawn(exe, args)
 }
 
-fn stop(win: bool, pid: i64) -> bool uses [Proc] {
-    if pid <= 1 { return false }
-    let id = i64_to_str(pid)
-    if win {
-        return proc_status(str_concat("taskkill /F /PID ", id)).unwrap_or(-1) == 0
-    }
-    return proc_status(str_concat("kill -TERM ", id)).unwrap_or(-1) == 0
-}
-
-fn remove_dir(win: bool, path: str) -> bool uses [Proc, FS.Write, FS.Read, IO] {
-    // NC's fs_exists opens a file, which fails for directories on Windows.
-    if win {
-        return run_step(str_join(["powershell.exe -NoProfile -NonInteractive -Command \"if ([IO.Directory]::Exists('",
-            path, "')) { [IO.Directory]::Delete('", path, "') }\""], ""))
-    }
-    return !fs_exists(path) || !fs_remove(path).is_err()
-}
-
-fn shutdown(win: bool, dir: str, services: vec[Service]) -> bool uses [Proc, IO, FS.Write, FS.Read, Clock] {
+fn shutdown(dir: str, services: vec[Service]) -> bool uses [Proc, IO, FS.Write, FS.Read] {
     // Stop all children even if one failed its readiness check.
     let mut clean = true
     for s in services {
-        if !stop(win, s.pid) {
+        if !proc_stop(s.child) {
             print(str_concat("FAIL  Could not stop ", s.name))
             clean = false
         }
     }
     if !clean { return false }
-    sleep_ms(100)
     for s in services {
         let path = str_join([dir, "/", s.name], "")
         let wal = str_join([path, "/wal.", s.name], "")
         if fs_exists(wal) && fs_remove(wal).is_err() { clean = false }
-        if !win { let _log = fs_remove(str_concat(path, ".log")) }
-        if !remove_dir(win, path) { clean = false }
+        if !fs_rmdir(path) { clean = false }
     }
-    return clean && remove_dir(win, dir)
+    return clean && fs_rmdir(dir)
 }
 
 pub fn main() -> i64 uses [IO, Env, Net.Listen, Clock, Crypto.Rng, Proc, FS.Write, FS.Read] {
@@ -266,21 +241,23 @@ pub fn main() -> i64 uses [IO, Env, Net.Listen, Clock, Crypto.Rng, Proc, FS.Writ
     let dir = str_concat("bin/run-", nonce())
     if fs_mkdir(dir).is_err() { print("Cannot create run directory") return 1 }
     let mut services: vec[Service] = []
+    let mut healthy = 0
     for name in ["strata", "aegis", "veil", "stash", "conduit", "pulse"] {
         // The previous service already bound its socket before we pick the next.
         let port = free_port()
         if port < 1024 { print("FAIL  No free port") break }
         let key = nonce()
-        let pid = start(win, name, dir, port, key)
-        if pid <= 1 { print(str_concat("FAIL  Cannot start ", name)) break }
-        services.push(Service { name: name, port: port, token: key, pid: pid })
+        let child = start(win, name, dir, port, key)
+        if child <= 0 { print(str_concat("FAIL  Cannot start ", name)) break }
+        services.push(Service { name: name, port: port, token: key, child: child })
         if !ready(port, name) { print(str_concat("FAIL  Health check: ", name)) break }
+        healthy = healthy + 1
     }
     let mut code = 1
-    if services.len() == 6 {
+    if healthy == 6 {
         print("PASS  All six services ready")
         code = demo(services[0], services[1], services[2], services[3], services[4], services[5])
     }
-    if !shutdown(win, dir, services) { print(str_concat("Check run directory: ", dir)) return 1 }
+    if !shutdown(dir, services) { print(str_concat("Check run directory: ", dir)) return 1 }
     return code
 }

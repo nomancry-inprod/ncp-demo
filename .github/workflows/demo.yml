@@ -4,24 +4,25 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Bootstrap NC 3.6.0 from pinned source
-        run: |
-          git init -q "$RUNNER_TEMP/compiler"
-          cd "$RUNNER_TEMP/compiler"
-          git fetch --depth=1 https://github.com/nomancry-inprod/nomancry.git 6bd331eeb2215bda79fbd50a2a99e877af917967
-          git checkout --detach FETCH_HEAD
-          cargo build --release --locked --bin nc
-          echo "$PWD/target/release" >> "$GITHUB_PATH"
-      - name: Build six services and verify greeting delivery
+      - uses: actions/checkout@v4
+        with:
+          repository: nomancry-inprod/nomancry
+          ref: v4.0.0
+          path: .compiler
+          persist-credentials: false
+      - name: Build the NC v4.0.0 compiler with native process support
+        run: cargo install --locked --path .compiler --bin nc --force
+      - name: Build and run six services
         run: nc run --release demo.nc
-      - name: Repeat using the cached binaries
-        run: |
-          nc run --release demo.nc
-          if compgen -G 'bin/run-*' > /dev/null; then
-            echo 'Demo left a temporary run directory behind'
-            exit 1
-          fi
+      - name: Run again from cache
+        run: nc run --release demo.nc
+      - name: Verify both runs removed their data
+        run: nc run --release tests/cleanup.nc
