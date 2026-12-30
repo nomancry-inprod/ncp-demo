@@ -28,6 +28,27 @@ nc run --release demo.nc
 
 The first run fetches six pinned source revisions from GitHub and compiles them with `nc build --release`. Run the same command again to reuse the executables in `bin/`. No Python installation or external server is required.
 
+## Live Web Dashboard (Port `:7438`)
+
+Launch the live showcase dashboard (scrapes `/health` and `/metrics` every 2s, shows `SecretLease` / `ConnLease` evidence, broker queue state, capability policy, and full assertion trace):
+
+**Linux / macOS:**
+```sh
+./run.sh
+```
+
+**Windows (PowerShell):**
+```powershell
+.\run.ps1 -Keep
+```
+
+**Docker Compose:**
+```sh
+docker compose up --build
+```
+
+Then open **`http://127.0.0.1:7438`** in your browser. Ports `:7432` to `:7437` expose the six pure-`.nc` daemons (`ncp-db`, `ncp-broker`, `ncp-vault`, `ncp-gateway`, `ncp-metrics`, `ncp-storage`).
+
 Expected checks:
 
 ```text

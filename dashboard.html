@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ncp-demo · Live Six-Service Showcase</title>
+<style>
+  :root{--bg:#0a0c10;--panel:#12161d;--panel2:#171c25;--line:#242c39;--ink:#e8eef7;--muted:#8b98ad;--green:#4ade80;--cyan:#38bdf8;--amber:#fbbf24;--red:#fb7185;--mono:'Cascadia Code','JetBrains Mono',ui-monospace,monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+  header{padding:22px 28px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:16px;justify-content:space-between;background:linear-gradient(90deg,#101722,#0a0c10)}
+  h1{margin:0;font-size:20px;letter-spacing:.02em;font-weight:700}
+  h1 span{color:var(--cyan)}
+  .sub{color:var(--muted);font-size:12px;font-family:var(--mono)}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:11px var(--mono);color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+  .dot.off{background:var(--red);box-shadow:0 0 10px var(--red)}
+  main{padding:22px 28px 48px;max-width:1440px;margin:0 auto}
+  h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:26px 0 12px;font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 15px;position:relative;overflow:hidden}
+  .card::before{content:'';position:absolute;inset:0 0 auto;height:2px;background:var(--cyan);opacity:.5}
+  .card.down::before{background:var(--red);opacity:1}
+  .card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .card .name{font-weight:700;font-size:14px}
+  .card .port{font:11px var(--mono);color:var(--muted)}
+  .card .repo{font:11px var(--mono);color:var(--cyan);margin:3px 0 10px}
+  .kpis{display:flex;flex-wrap:wrap;gap:6px}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 7px;font:11px var(--mono)}
+  .kpi b{color:var(--green);font-weight:600}
+  .wal{margin-top:10px;color:var(--muted);font:10px var(--mono);display:flex;justify-content:space-between;gap:6px}
+  .wal b{color:var(--amber);font-weight:500}
+  .flow{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto}
+  .flow-row{display:flex;align-items:center;gap:10px;min-width:max-content;padding:4px 0}
+  .node{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:8px 12px;min-width:118px;text-align:center}
+  .node .t{font-weight:600;font-size:12px}
+  .node .s{font:10px var(--mono);color:var(--muted)}
+  .arrow{color:var(--cyan);font:13px var(--mono)}
+  .two{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+  @media(max-width:900px){.two{grid-template-columns:1fr}}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+  td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+  .status-pass{color:var(--green)}
+  .status-fail{color:var(--red)}
+  .ev{font:12px var(--mono);color:var(--muted);margin:6px 0}
+  .ev b{color:var(--cyan);font-weight:600}
+  code{color:var(--amber);word-break:break-all}
+  .bars{display:flex;align-items:flex-end;gap:3px;height:54px;margin-top:8px}
+  .bar{flex:1;background:linear-gradient(180deg,var(--cyan),rgba(56,189,248,.18));border-radius:2px 2px 0 0;min-height:2px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span>ncp-demo</span> · Six Pure-NC Daemons · Live Showcase</h1>
+    <div class="sub">Capability policy · SecretLease / ConnLease · Merkle WAL · Prometheus /metrics</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span class="pill"><span class="dot" id="live-dot"></span><span id="uptime">connecting...</span></span>
+    <span class="pill" id="checks-pill">0 checks</span>
+  </div>
+</header>
+<main>
+  <h2>Live service telemetry · scraped every 2s</h2>
+  <div class="grid" id="grid"></div>
+
+  <h2>End-to-end request topology</h2>
+  <div class="flow">
+    <div class="flow-row">
+      <div class="node"><div class="t">ncp-vault</div><div class="s">:7434 · SecretLease</div></div>
+      <div class="arrow">── leased DB token ──▶</div>
+      <div class="node"><div class="t">ncp-gateway</div><div class="s">:7435 · ConnLease</div></div>
+      <div class="arrow">── WAF + route ──▶</div>
+      <div class="node"><div class="t">ncp-db</div><div class="s">:7432 · KV + SQL</div></div>
+      <div class="arrow">── object ──▶</div>
+      <div class="node"><div class="t">ncp-storage</div><div class="s">:7437 · AEAD + presign</div></div>
+    </div>
+    <div class="flow-row" style="padding-left:160px">
+      <div class="arrow">── publish path ──▶</div>
+      <div class="node"><div class="t">ncp-broker</div><div class="s">:7433 · pub/sub + jobs</div></div>
+      <div class="arrow">── ingest / alerts ──▶</div>
+      <div class="node"><div class="t">ncp-metrics</div><div class="s">:7436 · Prom + WAL</div></div>
+    </div>
+  </div>
+
+  <div class="two" style="margin-top:18px">
+    <div class="box">
+      <h2 style="margin-top:0">Showcase assertion trace</h2>
+      <div style="max-height:360px;overflow:auto">
+        <table><thead><tr><th>t</th><th>phase</th><th>check</th><th>result</th></tr></thead><tbody id="trace"></tbody></table>
+      </div>
+    </div>
+    <div class="box">
+      <h2 style="margin-top:0">Lease &amp; alert evidence</h2>
+      <div id="evidence"></div>
+      <h2>Capability policy (all 6 manifests)</h2>
+      <div class="ev">allow: <code>IO, FS.Read, FS.Write, Clock, CLI, Net.Listen</code></div>
+      <div class="ev">deny: <code>Proc, Net.Http, Net.Https, FFI</code></div>
+      <div class="ev">allow_hosts: <code>127.0.0.1, localhost</code></div>
+      <div class="ev" id="tests"></div>
+      <h2>Total admitted requests (live)</h2>
+      <div class="bars" id="bars"></div>
+    </div>
+  </div>
+</main>
+<script>
+const names=['strata','conduit','veil','aegis','pulse','stash'];
+let history=[];
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function render(d){
+  const dot=document.getElementById('live-dot');
+  const up=d.nodes.filter(n=>n.up).length;
+  dot.className='dot'+(up===6?'':' off');
+  document.getElementById('uptime').textContent=`${up}/6 UP · uptime ${d.uptime_s}s`;
+  document.getElementById('checks-pill').textContent=`${d.trace.filter(t=>t.status==='PASS').length} PASS`;
+  document.getElementById('grid').innerHTML=d.nodes.map(n=>{
+    const m=n.metrics;
+    const keys=Object.keys(m).filter(k=>!k.startsWith('nc_')).slice(0,6);
+    const kpis=keys.map(k=>`<span class="kpi">${esc(k.replace(/(_total|_gauge)/,''))} <b>${Number.isInteger(m[k])?m[k]:m[k].toFixed(2)}</b></span>`).join('');
+    const frames=n.verify.frames??n.verify.checked_frames??'—';
+    const root=n.verify.merkle_root??((n.verify.ok?'verified':'—'));
+    return `<div class="card ${n.up?'':'down'}">
+      <div class="top"><span class="name">${esc(n.title)}</span><span class="port">:${n.port}</span></div>
+      <div class="repo">${esc(n.name)} · ${esc(n.repo)}</div>
+      <div class="kpis">${kpis||'<span class="kpi">awaiting traffic</span>'}</div>
+      <div class="wal"><span>WAL ${n.wal_bytes} B · frames <b>${esc(frames)}</b></span><span>${n.verify.ok?'<b style="color:var(--green)">OK</b>':'—'}</span></div>
+      <div class="wal" style="margin-top:2px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">root ${esc(String(root).slice(0,28))}</span></div>
+    </div>`;
+  }).join('');
+  document.getElementById('trace').innerHTML=d.trace.map(t=>
+    `<tr><td>${t.t.toFixed(2)}s</td><td>${esc(t.phase)}</td><td>${esc(t.label)}${t.detail?`<br><span style="color:var(--muted)">${esc(t.detail.slice(0,90))}</span>`:''}</td><td class="status-${t.status.toLowerCase()}">${esc(t.status)}</td></tr>`
+  ).join('');
+  const e=d.events||{};
+  document.getElementById('evidence').innerHTML=`
+    <div class="ev"><b>SecretLease</b> <code>${esc(e.secret_lease||'—')}</code></div>
+    <div class="ev"><b>ConnLease</b> <code>${esc(e.conn_lease||'—')}</code></div>
+    <div class="ev"><b>Broker event</b> <code>${esc(e.broker_event||'—')}</code></div>
+    <div class="ev"><b>Alert eval</b> <code>${esc(e.alert||'—')}</code></div>`;
+  if(d.policy&&d.policy.tests)document.getElementById('tests').innerHTML=
+    `<b class="status-pass">${d.policy.tests} NC unit tests passed</b> · escalation blocked: <b>${d.policy.escalation_blocked}</b>`;
+  const a=(d.nodes.find(n=>n.name==='aegis')?.metrics||{}).aegis_admitted_total||0;
+  history.push(a);if(history.length>30)history.shift();
+  const max=Math.max(1,...history);
+  document.getElementById('bars').innerHTML=history.map(v=>`<div class="bar" style="height:${Math.max(2,Math.round(v/max*54))}px" title="admitted=${v}"></div>`).join('');
+}
+async function poll(){try{const r=await fetch('/api/snapshot',{cache:'no-store'});render(await r.json());}catch(e){document.getElementById('uptime').textContent='offline';}setTimeout(poll,2000);}
+poll();
+</script>
+</body>
+</html>

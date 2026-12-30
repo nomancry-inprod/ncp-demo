@@ -1,0 +1,15 @@
+services:
+  ncp-demo:
+    build: .
+    container_name: ncp-demo-showcase
+    ports:
+      - "7432:7432" # ncp-db
+      - "7433:7433" # ncp-broker
+      - "7434:7434" # ncp-vault
+      - "7435:7435" # ncp-gateway
+      - "7436:7436" # ncp-metrics
+      - "7437:7437" # ncp-storage
+      - "7438:7438" # Live Web Dashboard
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
