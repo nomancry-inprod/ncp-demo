@@ -1,6 +1,6 @@
 FROM rust:1.85-bookworm AS nc-builder
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev git ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN cargo install --locked --git https://github.com/nomancry-inprod/nomancry --tag v4.0.0 --bin nc nc
+RUN cargo install --locked --git https://github.com/nomancry-inprod/nomancry --tag v4.3.0 --bin nc nc
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev git python3 ca-certificates && rm -rf /var/lib/apt/lists/*
