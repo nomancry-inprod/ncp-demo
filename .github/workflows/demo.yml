@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nomancry-inprod/nomancry
-          ref: v4.4.0
+          ref: v0.0.41
           path: .compiler
           persist-credentials: false
-      - name: Build the NC v4.4.0 compiler with native process support
+      - name: Build the NC v0.0.41 compiler with native process support
         run: cargo install --locked --path .compiler --bin nc --force
       - name: Build and run six services
         run: nc run --release demo.nc
