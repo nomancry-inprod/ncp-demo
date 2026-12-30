@@ -1,0 +1,10 @@
+# ncp-demo (`nomancry-inprod/ncp-demo`)
+
+> Full end-to-end showcase running all 6 pure-`.nc` infrastructure daemons (`ncp-db :7432`, `ncp-broker :7433`, `ncp-vault :7434`, `ncp-gateway :7435`, `ncp-metrics :7436`, `ncp-storage :7437`) together with a live dashboard.
+
+## Primary Links
+- [README](README.md): Quick start for running the 6-daemon stack locally or via Docker Compose
+- [demo.nc](demo.nc): Main `.nc` showcase driver
+- [docker-compose.yml](docker-compose.yml): Multi-daemon container topology
+- [showcase.py](showcase.py): Automated end-to-end verification harness
+- [dashboard.html](dashboard.html): Live status dashboard
