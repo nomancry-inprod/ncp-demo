@@ -12,7 +12,13 @@ Follow one greeting through six local services. [demo.nc](demo.nc) writes `Sawas
 
 ## Quickstart
 
-Install [NC 3.6.0](https://github.com/nomancry-inprod/nomancry#quick-start), Git, and a C compiler on your PATH. Use GCC on Ubuntu or Zig on Windows with Windows PowerShell available. Check that `nc --version` prints `nc 3.6.0` (some systems also use the name `nc` for netcat).
+Use NC **`v4.0.0+`** (which includes [native child process support](https://github.com/nomancry-inprod/nomancry/blob/main/docs/native-processes.md)), Git and a C compiler on PATH. GCC works on Linux and Zig works on Windows. Install `v4.0.0` with Cargo (or via [`setup-nc`](https://github.com/nomancry-inprod/setup-nc)):
+
+```sh
+cargo install --locked --git https://github.com/nomancry-inprod/nomancry --tag v4.0.0 --bin nc nc
+```
+
+With that compiler on PATH, run:
 
 ```sh
 git clone https://github.com/nomancry-inprod/ncp-demo.git
@@ -72,17 +78,16 @@ The runner also acts as the broker subscriber. It checks the event path before r
 
 ## How the runner works
 
-- **Build** uses Git and the installed compiler. [demo.nc](demo.nc) pins six service commits. Move the affected executable out of `bin/` to rebuild it after changing a revision or compiler.
-- **Startup** binds services to temporary loopback ports with separate tokens and checks each engine's identity at `/health`. NC uses the platform shell on Linux and Windows PowerShell on Windows to manage background processes.
+- **Build** calls Git and the NC compiler through `proc_exec` with an argument vector and a child working directory. The six revisions are pinned in [demo.nc](demo.nc). Move an existing binary out of `bin/` to force a rebuild.
+- **Startup** uses `proc_spawn` to start six loopback services. The runner records each child handle before checking `/health`, including the last service. Each service gets a fresh token and port.
 - **HTTP** uses NC sockets for short local requests. Each request is sent in one write because these daemons read one receive per connection.
-- **Shutdown** stops all started services and clears the temporary run directory after a pass or a failed check. Failures return a nonzero exit code. After a manual interruption, check for remaining service processes before removing their run directory.
+- **Shutdown** calls `proc_stop` on every owned child on success or failure. NC waits for the children, deletes the temporary data files and removes empty directories with `fs_rmdir`. Failed checks return a nonzero exit code.
 
 ## Troubleshooting
 
-Run `git --version` and `nc --version` from the repo root. For compiler diagnostics, run the failed command printed by the demo in the same terminal. On a machine without a prebuilt compiler, install stable Rust with Cargo and run:
+- If NC reports an unknown `proc_exec` or `proc_spawn`, check that the first `nc` on PATH is the pinned compiler above. The version string alone cannot distinguish every build.
+- To diagnose a build failure, run the reported executable with its arguments in the indicated working directory. Run `git --version` and `nc --version` to check PATH.
+- Native Windows uses `CreateProcessW` and Linux uses `posix_spawnp`. The runner passes individual arguments and keeps process-local child tokens. Git and NC must be native executables. Service control requires no command interpreter.
+- NC attempts to stop outstanding children on normal program exit. If the runner itself is forcibly terminated, check for remaining child processes before removing the affected run directory.
 
-```sh
-cargo install --locked --git https://github.com/nomancry-inprod/nomancry --rev 6bd331eeb2215bda79fbd50a2a99e877af917967 --bin nc nc
-```
-
-Cargo is only needed to bootstrap NC from source. The [live workflow](.github/workflows/demo.yml) builds that compiler and runs the demo twice.
+The [live workflow](.github/workflows/demo.yml) builds the pinned compiler on Windows and Ubuntu and exercises the demo twice.
