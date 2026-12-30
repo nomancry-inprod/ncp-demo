@@ -183,12 +183,12 @@ fn build_service(repo: str, revision: str, output: str) -> bool uses [Proc, IO, 
 fn build(win: bool) -> bool uses [Proc, IO, FS.Read, FS.Write] {
     if !fs_exists("bin") && fs_mkdir("bin").is_err() { return false }
     let ext = if win { ".exe" } else { "" }
-    return build_service("ncp-db", "6d8d96eac58ca6d5c065d9d1720f6aedffe0b5d1", str_concat("bin/strata", ext))
-        && build_service("ncp-gateway", "5683257d3c2adfd3b4f1051c4b0638bf54e864e5", str_concat("bin/aegis", ext))
-        && build_service("ncp-broker", "398af33fd30588ca4d70c6b40c9e3156fe434d1d", str_concat("bin/conduit", ext))
-        && build_service("ncp-storage", "380962e541f1d8abaf3b3cf9a5b2d00304a83bdb", str_concat("bin/stash", ext))
-        && build_service("ncp-vault", "291451d8d5c55f14b6942ca81a7c4228721f0e90", str_concat("bin/veil", ext))
-        && build_service("ncp-metrics", "38b5944f07ef4f02df7fbf76ce8f7c59843ff333", str_concat("bin/pulse", ext))
+    return build_service("ncp-db", "2b97a8163fef6561a06971fac621e821cfead9e5", str_concat("bin/strata", ext))
+        && build_service("ncp-gateway", "bb4e717eeee46e8dc05a82217d248d953c4b4589", str_concat("bin/aegis", ext))
+        && build_service("ncp-broker", "1b777e40be43b8f20596e871c559bf78612ef363", str_concat("bin/conduit", ext))
+        && build_service("ncp-storage", "b8a38c1eaff1d4b6645daaa5078203ce5f833e5e", str_concat("bin/stash", ext))
+        && build_service("ncp-vault", "b7e25719eed132166632adbaab6ed26bbda6befd", str_concat("bin/veil", ext))
+        && build_service("ncp-metrics", "c8a01cb68d215f098c1028d3e63086f5e1cb2114", str_concat("bin/pulse", ext))
 }
 
 fn free_port() -> i64 uses [Net.Listen] {
