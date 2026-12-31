@@ -12,10 +12,10 @@ Follow one greeting through six local services. [demo.nc](demo.nc) writes `Sawas
 
 ## Quickstart
 
-Use NC **`v0.0.41+`** (which includes [native child process support](https://github.com/nomancry-inprod/nomancry/blob/main/docs/native-processes.md)), Git and a C compiler on PATH. GCC works on Linux and Zig works on Windows. Install `v0.0.41` with Cargo (or via [`setup-nc`](https://github.com/nomancry-inprod/setup-nc)):
+Use NC **`v0.0.44+`** (which includes [native child process support](https://github.com/nomancry-inprod/nomancry/blob/main/docs/native-processes.md)), Git and a C compiler on PATH. GCC works on Linux and Zig works on Windows. Install `v0.0.44` with Cargo (or via [`setup-nc`](https://github.com/nomancry-inprod/setup-nc)):
 
 ```sh
-cargo install --locked --git https://github.com/nomancry-inprod/nomancry --tag v0.0.41 --bin nc nc
+cargo install --locked --git https://github.com/nomancry-inprod/nomancry --tag v0.0.44 --bin nc nc
 ```
 
 With that compiler on PATH, run:
